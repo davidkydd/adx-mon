@@ -50,6 +50,14 @@ type FileTailTarget struct {
 	// These are converted into parser.ParserType.
 	Parsers []string
 
+	// MultilineKlog enables reassembly of klog's multi-line struct-field format
+	// (`key=<\n\t...\n >`). Container runtimes write each physical newline as
+	// its own log line, so without this flag the block arrives as several
+	// separate records. Only enable for sources known to emit klog output,
+	// otherwise lines ending in `=<` will be buffered indefinitely until the
+	// internal size cap fires.
+	MultilineKlog bool
+
 	// Resources is a map of additional resource k/v pairs to add to each log.
 	Resources map[string]interface{}
 }

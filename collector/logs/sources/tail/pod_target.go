@@ -15,6 +15,8 @@ const (
 	AdxMonLogDestinationAnnotation = "adx-mon/log-destination"
 	// Defined as comma separated parser names
 	AdxMonLogParsersAnnotation = "adx-mon/log-parsers"
+	// "true" to enable klog multi-line reassembly on the pod's container logs.
+	AdxMonLogMultilineKlogAnnotation = "adx-mon/log-multiline-klog"
 )
 
 // getFileTargets generates a list of FileTailTargets for the containers within a given pod
@@ -77,30 +79,32 @@ func getFileTargets(pod *v1.Pod, nodeName string, staticPodTargets []*StaticPodT
 	podName := pod.Name
 	namespaceName := pod.Namespace
 
+	multilineKlog := strings.EqualFold(getAnnotationOrDefault(pod, AdxMonLogMultilineKlogAnnotation, "false"), "true")
+
 	containerCount := len(pod.Spec.Containers) + len(pod.Spec.InitContainers) + len(pod.Spec.EphemeralContainers)
 	targets := make([]FileTailTarget, 0, containerCount)
 	// example name /var/log/containers/adx-reconciler-85f865d7b5-j5f49_adx-reconciler_adx-reconciler-ea96bea0582a986c502378aef429a275eb75c1d68e1c912ef93c2b5300990b04.log
 	// podname_namespace_containername-containerid.log
 	logFilePrefix := fmt.Sprintf("/var/log/containers/%s_%s", podName, namespaceName)
 	for _, container := range pod.Spec.InitContainers {
-		if target, ok := targetForContainer(pod, pod.Status.InitContainerStatuses, parserList, container.Name, logFilePrefix, podDB, podTable); ok {
+		if target, ok := targetForContainer(pod, pod.Status.InitContainerStatuses, parserList, multilineKlog, container.Name, logFilePrefix, podDB, podTable); ok {
 			targets = append(targets, target)
 		}
 	}
 	for _, container := range pod.Spec.Containers {
-		if target, ok := targetForContainer(pod, pod.Status.ContainerStatuses, parserList, container.Name, logFilePrefix, podDB, podTable); ok {
+		if target, ok := targetForContainer(pod, pod.Status.ContainerStatuses, parserList, multilineKlog, container.Name, logFilePrefix, podDB, podTable); ok {
 			targets = append(targets, target)
 		}
 	}
 	for _, container := range pod.Spec.EphemeralContainers {
-		if target, ok := targetForContainer(pod, pod.Status.EphemeralContainerStatuses, parserList, container.Name, logFilePrefix, podDB, podTable); ok {
+		if target, ok := targetForContainer(pod, pod.Status.EphemeralContainerStatuses, parserList, multilineKlog, container.Name, logFilePrefix, podDB, podTable); ok {
 			targets = append(targets, target)
 		}
 	}
 	return targets
 }
 
-func targetForContainer(pod *v1.Pod, containerStatuses []v1.ContainerStatus, parserList []string, containerName, logFilePrefix, podDB, podTable string) (FileTailTarget, bool) {
+func targetForContainer(pod *v1.Pod, containerStatuses []v1.ContainerStatus, parserList []string, multilineKlog bool, containerName, logFilePrefix, podDB, podTable string) (FileTailTarget, bool) {
 	containerId, ok := getContainerID(containerStatuses, containerName)
 	if !ok {
 		logger.Warnf("Failed to get container ID for container %s in pod %s/%s", containerName, pod.Namespace, pod.Name)
@@ -142,12 +146,13 @@ func targetForContainer(pod *v1.Pod, containerStatuses []v1.ContainerStatus, par
 		resourceValues[key] = v
 	}
 	target := FileTailTarget{
-		FilePath:  logFile,
-		LogType:   sourceparse.LogTypeKubernetes,
-		Database:  podDB,
-		Table:     podTable,
-		Parsers:   parserList,
-		Resources: resourceValues,
+		FilePath:      logFile,
+		LogType:       sourceparse.LogTypeKubernetes,
+		Database:      podDB,
+		Table:         podTable,
+		Parsers:       parserList,
+		MultilineKlog: multilineKlog,
+		Resources:     resourceValues,
 	}
 	return target, true
 }
@@ -179,7 +184,7 @@ func isTargetChanged(old, new FileTailTarget) bool {
 		}
 	}
 
-	return old.Database != new.Database || old.Table != new.Table
+	return old.Database != new.Database || old.Table != new.Table || old.MultilineKlog != new.MultilineKlog
 }
 
 func getContainerID(containerStatuses []v1.ContainerStatus, containerName string) (string, bool) {

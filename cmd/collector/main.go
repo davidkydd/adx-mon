@@ -660,11 +660,12 @@ func realMain(ctx *cli.Context) error {
 			staticTargets := []tail.FileTailTarget{}
 			for _, target := range v.StaticFileTargets {
 				staticTargets = append(staticTargets, tail.FileTailTarget{
-					FilePath: target.FilePath,
-					LogType:  target.LogType,
-					Database: target.Database,
-					Table:    target.Table,
-					Parsers:  target.Parsers,
+					FilePath:      target.FilePath,
+					LogType:       target.LogType,
+					Database:      target.Database,
+					Table:         target.Table,
+					Parsers:       target.Parsers,
+					MultilineKlog: target.MultilineKlog,
 				})
 			}
 

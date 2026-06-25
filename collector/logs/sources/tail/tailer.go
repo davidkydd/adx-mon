@@ -74,7 +74,7 @@ func StartTailing(config TailerConfig) (*Tailer, error) {
 		shutdown:       shutdown,
 		database:       config.Target.Database,
 		table:          config.Target.Table,
-		logTypeParser:  sourceparse.GetLogTypeParser(config.Target.LogType),
+		logTypeParser:  newLogTypeParser(config.Target),
 		logLineParsers: parsers,
 		resources:      attributes,
 	}
@@ -121,6 +121,16 @@ func (t *Tailer) Stop() {
 // Wait waits for the tailer to finish processing.
 func (t *Tailer) Wait() {
 	t.wg.Wait()
+}
+
+// newLogTypeParser builds the LogTypeParser stack for a target, applying any
+// multi-line wrappers on top of the format-specific parser.
+func newLogTypeParser(target FileTailTarget) sourceparse.LogTypeParser {
+	p := sourceparse.GetLogTypeParser(target.LogType)
+	if target.MultilineKlog {
+		p = sourceparse.NewMultilineKlogParser(p)
+	}
+	return p
 }
 
 // Consumes until tailer.tail is closed
